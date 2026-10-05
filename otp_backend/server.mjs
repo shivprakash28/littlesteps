@@ -552,8 +552,10 @@ async function start() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  start().catch(() => {
-    process.stderr.write('LittleSteps OTP service could not start. Check server configuration.\n');
+  start().catch((error) => {
+    const name = error instanceof Error ? error.name : 'UnknownError';
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`LittleSteps OTP service could not start: ${name}: ${message}\n`);
     process.exitCode = 1;
   });
 }
