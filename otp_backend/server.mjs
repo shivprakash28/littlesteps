@@ -555,7 +555,21 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   start().catch((error) => {
     const name = error instanceof Error ? error.name : 'UnknownError';
     const message = error instanceof Error ? error.message : String(error);
-    process.stderr.write(`LittleSteps OTP service could not start: ${name}: ${message}\n`);
+
+    process.stderr.write(
+      `LittleSteps OTP service could not start: ${name}: ${message}\n`
+    );
+
+    if (error instanceof AggregateError && Array.isArray(error.errors)) {
+      for (const [index, child] of error.errors.entries()) {
+        const childName = child instanceof Error ? child.name : 'UnknownError';
+        const childMessage = child instanceof Error ? child.message : String(child);
+        process.stderr.write(
+          `Startup sub-error ${index + 1}: ${childName}: ${childMessage}\n`
+        );
+      }
+    }
+
     process.exitCode = 1;
   });
 }
