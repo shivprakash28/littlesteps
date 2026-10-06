@@ -1,5 +1,6 @@
 import 'package:child_vaccination_tracker/core/database/database_helper.dart';
 import 'package:child_vaccination_tracker/data/repositories/vaccination_repository.dart';
+import 'package:child_vaccination_tracker/data/services/central_sync_service.dart';
 import 'package:child_vaccination_tracker/features/schedule/schedule_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -174,6 +175,78 @@ void main() {
       }
     },
   );
+
+  test(
+    'new child is included in sync after its SQLite transaction commits',
+    () async {
+      final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+      await _schema(db);
+      await db.insert('parents', {
+        'id': 'sync-parent',
+        'name': 'Sync Parent',
+        'email': 'sync-parent@example.test',
+        'password_hash': 'hash',
+        'password_salt': 'salt',
+        'password_iterations': 1000,
+        'phone': '9000000003',
+        'language': 'en',
+        'created_at': '2026-01-01',
+        'updated_at': '2026-01-01',
+      });
+      final sync = _CapturingCentralSyncService();
+      final repo = VaccinationRepository(
+        DatabaseHelper.withDatabase(db),
+        VaccinationScheduleService(),
+        centralSync: sync,
+        tokenProvider: (parentId) async => 'test-token-for-$parentId',
+      );
+
+      try {
+        await repo.seedVaccineMaster();
+        final child = await repo.addChild(
+          parentId: 'sync-parent',
+          name: 'New Child',
+          dob: DateTime(2025, 4, 12),
+          gender: 'female',
+          scheduleId: 'uip',
+        );
+
+        expect(sync.snapshots, hasLength(1));
+        expect(sync.snapshots.single.parentId, 'sync-parent');
+        expect(sync.snapshots.single.token, 'test-token-for-sync-parent');
+        expect(
+          sync.snapshots.single.children.map((row) => row['id']),
+          contains(child.id),
+        );
+        expect(
+          sync.snapshots.single.children.single['parent_id'],
+          'sync-parent',
+        );
+        expect(sync.snapshots.single.children.single['id'], child.id);
+      } finally {
+        await db.close();
+      }
+    },
+  );
+}
+
+class _CapturingCentralSyncService extends CentralSyncService {
+  _CapturingCentralSyncService() : super(baseUrl: 'https://sync.example.test');
+
+  final snapshots =
+      <
+        ({String parentId, String? token, List<Map<String, Object?>> children})
+      >[];
+
+  @override
+  Future<void> syncParent(Database db, String parentId, String? token) async {
+    final children = await db.query(
+      'children',
+      where: 'parent_id=?',
+      whereArgs: [parentId],
+    );
+    snapshots.add((parentId: parentId, token: token, children: children));
+  }
 }
 
 Future<void> _schema(Database db) async {

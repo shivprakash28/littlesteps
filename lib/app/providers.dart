@@ -36,7 +36,8 @@ final vaccinationRepositoryProvider = Provider<VaccinationRepository>(
     ref.read(databaseProvider),
     ref.read(scheduleServiceProvider),
     centralSync: ref.read(centralSyncServiceProvider),
-    tokenProvider: () => ref.read(authRepositoryProvider).centralParentToken(),
+    tokenProvider: (parentId) =>
+        ref.read(authRepositoryProvider).centralParentToken(parentId),
   ),
 );
 final backupServiceProvider = Provider<BackupService>(
